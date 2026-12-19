@@ -1,0 +1,242 @@
+{
+  "dataset": {
+    "train_csv": "data/train.csv",
+    "test_csv": "data/test.csv",
+    "train_rows": 77853,
+    "test_rows": 18603,
+    "test_positives": 1019,
+    "test_base_rate": 0.054776,
+    "metric": "average_precision"
+  },
+  "plain_tabpfn_holdout": {
+    "holdout_average_precision": 0.235426,
+    "source": "autofit score data/test.csv (identical across both sessions: 0.2354261864046069)"
+  },
+  "sessions": {
+    "run_a_baseline": {
+      "session_id": "1acb53",
+      "budget": {
+        "max_iterations": 4,
+        "max_cost_usd": 5,
+        "effort": "medium",
+        "model": "claude-opus-5-5"
+      },
+      "experiments_done": 4,
+      "llm_cost_usd": 0.2263,
+      "cv_baseline_ap": 0.204055,
+      "cv_best_ap": 0.423424,
+      "cv_ensemble_ap": 0.424047,
+      "final_model": [
+        "002_time_features",
+        "004_order_volume"
+      ],
+      "report_html": "reports/run-a-baseline.html",
+      "experiments": [
+        {
+          "number": 1,
+          "name": "baseline",
+          "cv_ap": 0.204055
+        },
+        {
+          "number": 2,
+          "name": "time_features",
+          "cv_ap": 0.423424,
+          "ensemble_weight": 0.5
+        },
+        {
+          "number": 3,
+          "name": "zip_categorical",
+          "cv_ap": 0.419567
+        },
+        {
+          "number": 4,
+          "name": "order_volume",
+          "cv_ap": 0.423173,
+          "ensemble_weight": 0.5
+        }
+      ],
+      "holdout_metrics": {
+        "session_id": "1acb53",
+        "label": "002_time_features + 004_order_volume (ensemble)",
+        "predictions_csv": "reports/preds/run_a_test_preds.csv",
+        "holdout_rows": 18603,
+        "holdout_positives": 1019,
+        "holdout_base_rate": 0.054776,
+        "holdout_average_precision": 0.169681,
+        "holdout_roc_auc": 0.800695,
+        "top_10pct_count": 1860,
+        "top_10pct_positives_caught": 354,
+        "top_10pct_recall": 0.347399,
+        "top_10pct_precision": 0.190323,
+        "top_10pct_lift": 3.4746,
+        "proba_summary": {
+          "min": 0.001337,
+          "p50": 0.093267,
+          "p70": 0.152432,
+          "p90": 0.247832,
+          "max": 0.585767,
+          "mean": 0.116607
+        },
+        "recommended_thresholds": {
+          "high_min_proba": 0.2478,
+          "medium_min_proba": 0.1524,
+          "high_tier_late_rate": 0.1908,
+          "medium_tier_late_rate": 0.1126,
+          "low_tier_late_rate": 0.0188,
+          "high_plus_medium_recall": 0.7596
+        }
+      }
+    },
+    "run_b_steered": {
+      "session_id": "638da0",
+      "budget": {
+        "max_iterations": 4,
+        "max_cost_usd": 5,
+        "effort": "medium",
+        "model": "claude-opus-5-5"
+      },
+      "experiments_done": 4,
+      "llm_cost_usd": 0.3082,
+      "cv_baseline_ap": 0.204055,
+      "cv_best_ap": 0.405844,
+      "cv_ensemble_ap": 0.405844,
+      "final_model": [
+        "004_causal_state_rate30"
+      ],
+      "report_html": "reports/run-b-steered.html",
+      "experiments": [
+        {
+          "number": 1,
+          "name": "baseline",
+          "cv_ap": 0.204055
+        },
+        {
+          "number": 2,
+          "name": "route_promise_bulk",
+          "cv_ap": 0.371476,
+          "holdout_ap": 0.202372
+        },
+        {
+          "number": 3,
+          "name": "route_oof_te",
+          "cv_ap": 0.3565,
+          "holdout_ap": 0.210439
+        },
+        {
+          "number": 4,
+          "name": "causal_state_rate30",
+          "cv_ap": 0.405844,
+          "holdout_ap": 0.123121,
+          "ensemble_weight": 1.0
+        }
+      ],
+      "holdout_metrics_final": {
+        "session_id": "638da0",
+        "label": "004_causal_state_rate30 (final)",
+        "predictions_csv": "reports/preds/run_b_final_test_preds.csv",
+        "holdout_rows": 18603,
+        "holdout_positives": 1019,
+        "holdout_base_rate": 0.054776,
+        "holdout_average_precision": 0.123121,
+        "holdout_roc_auc": 0.766306,
+        "top_10pct_count": 1860,
+        "top_10pct_positives_caught": 242,
+        "top_10pct_recall": 0.237488,
+        "top_10pct_precision": 0.130108,
+        "top_10pct_lift": 2.3753,
+        "proba_summary": {
+          "min": 0.001172,
+          "p50": 0.086128,
+          "p70": 0.153181,
+          "p90": 0.291284,
+          "max": 0.67606,
+          "mean": 0.121954
+        },
+        "recommended_thresholds": {
+          "high_min_proba": 0.2913,
+          "medium_min_proba": 0.1532,
+          "high_tier_late_rate": 0.13,
+          "medium_tier_late_rate": 0.1237,
+          "low_tier_late_rate": 0.0243,
+          "high_plus_medium_recall": 0.6889
+        }
+      },
+      "holdout_metrics_exp2": {
+        "session_id": "638da0",
+        "label": "002_route_promise_bulk",
+        "predictions_csv": "reports/preds/run_b_exp2_test_preds.csv",
+        "holdout_rows": 18603,
+        "holdout_positives": 1019,
+        "holdout_base_rate": 0.054776,
+        "holdout_average_precision": 0.202372,
+        "holdout_roc_auc": 0.805342,
+        "top_10pct_count": 1860,
+        "top_10pct_positives_caught": 394,
+        "top_10pct_recall": 0.386654,
+        "top_10pct_precision": 0.211828,
+        "top_10pct_lift": 3.8672,
+        "proba_summary": {
+          "min": 0.000901,
+          "p50": 0.050214,
+          "p70": 0.094613,
+          "p90": 0.188786,
+          "max": 0.668992,
+          "mean": 0.078553
+        },
+        "recommended_thresholds": {
+          "high_min_proba": 0.1888,
+          "medium_min_proba": 0.0946,
+          "high_tier_late_rate": 0.2123,
+          "medium_tier_late_rate": 0.0997,
+          "low_tier_late_rate": 0.0194,
+          "high_plus_medium_recall": 0.7517
+        }
+      },
+      "holdout_metrics_exp3": {
+        "session_id": "638da0",
+        "label": "003_route_oof_te",
+        "predictions_csv": "reports/preds/run_b_exp3_test_preds.csv",
+        "holdout_rows": 18603,
+        "holdout_positives": 1019,
+        "holdout_base_rate": 0.054776,
+        "holdout_average_precision": 0.210439,
+        "holdout_roc_auc": 0.808911,
+        "top_10pct_count": 1860,
+        "top_10pct_positives_caught": 404,
+        "top_10pct_recall": 0.396467,
+        "top_10pct_precision": 0.217204,
+        "top_10pct_lift": 3.9653,
+        "proba_summary": {
+          "min": 0.000677,
+          "p50": 0.055193,
+          "p70": 0.105135,
+          "p90": 0.20448,
+          "max": 0.60784,
+          "mean": 0.084395
+        },
+        "recommended_thresholds": {
+          "high_min_proba": 0.2045,
+          "medium_min_proba": 0.1051,
+          "high_tier_late_rate": 0.2171,
+          "medium_tier_late_rate": 0.0965,
+          "low_tier_late_rate": 0.0197,
+          "high_plus_medium_recall": 0.7488
+        }
+      }
+    }
+  },
+  "winner_analysis": {
+    "best_autofit_session_default_final": "run_a_baseline (1acb53) beat run_b_steered default final (638da0 exp 004) on holdout AP (0.1697 vs 0.1231), because exp 004's 30-day rolling rate memorized historical waves under random CV and froze at May 2018 values.",
+    "best_autofit_experiment_on_holdout": "run_b_steered exp 003 (003_route_oof_te, session 638da0): holdout AP 0.2104, ROC-AUC 0.808911, top-10% recall 0.396467 (+0.0407 AP over Run A final).",
+    "vs_plain_tabpfn": "Plain TabPFN scored 0.2354 AP on the holdout, beating all Autofit experiments from both random-CV sessions. Root cause: both sessions used default 8-fold random CV (no fold column), so CV rewarded features that fit historical calendar waves rather than future generalization. Both agents explicitly flagged this caveat in their closing summaries.",
+    "recommended_model_for_phase3": "Session 638da0 experiment 3 (003_route_oof_te) as the best steered Autofit pipeline (0.2104 AP, 0.8089 ROC-AUC, 39.65% top-10% recall, 3.97x lift) \u2014 OR optionally a quick Run C with an explicit time-ordered fold column in train.csv so Autofit selects features on temporal CV and can beat plain TabPFN (0.2354 AP) cleanly."
+  },
+  "honest_notes": [
+    "Default 8-fold random CV on temporally ordered Olist orders caused CV-vs-holdout inversion in both sessions.",
+    "Run A's time_features (days since 2016-01-01) and weekly order_volume jumped random CV from 0.2041 to 0.4240, but fell to 0.1697 on June-Aug 2018 holdout.",
+    "Run B's agent caught the purchase_ts ordinal-encoding issue (pausing on data_issue in exp 002) and warned that exp 004's 30-day rolling rate might not carry over after May 2018 \u2014 which proved true (0.4058 CV -> 0.1231 holdout).",
+    "Removing calendar-wave features via steering (Run B exp 002 and exp 003) improved holdout AP by +0.0327 to +0.0407 over Run A (0.2024 and 0.2104 vs 0.1697).",
+    "Plain TabPFN still led on holdout AP (0.2354) because it did not overfit feature selection to random folds.",
+    "Total LLM spend across both sessions: $0.5345 ($0.2263 Run A + $0.3082 Run B). Daily TabPFN tokens remaining: ~3.76M of 5.0M."
+  ]
+}

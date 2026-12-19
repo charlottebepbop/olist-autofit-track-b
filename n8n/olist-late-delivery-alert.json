@@ -1,0 +1,135 @@
+{
+  "name": "Olist Late-Delivery Risk Alert (Autofit + TabPFN-4)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "olist-risk-check",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Incoming Orders Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.OLIST_SCORER_URL || 'http://localhost:8091'}}/score",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body || $json }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "node-score",
+      "name": "Score Orders (Autofit API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-risk",
+              "leftValue": "={{ $json.summary.high_risk_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if",
+      "name": "Any High-Risk Orders?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        740,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#ops-delivery-alerts",
+          "mode": "name"
+        },
+        "text": "={{ $json.alert_summary }}",
+        "otherOptions": {}
+      },
+      "id": "node-slack",
+      "name": "Post SLA Alert to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1020,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Incoming Orders Webhook": {
+      "main": [
+        [
+          {
+            "node": "Score Orders (Autofit API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Orders (Autofit API)": {
+      "main": [
+        [
+          {
+            "node": "Any High-Risk Orders?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any High-Risk Orders?": {
+      "main": [
+        [
+          {
+            "node": "Post SLA Alert to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Scores incoming Olist orders with Autofit session 15ae99 (002_structural_feats) and posts high-risk SLA alerts to Slack."
+  }
+}

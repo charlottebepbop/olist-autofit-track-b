@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+autofit-live-*.html
+autofit-report-*.html
+data/olist_late_full.csv
+data/train.csv
+data/test.csv
+data/train_temporal.csv
+data/test_temporal.csv
+reports/preds/

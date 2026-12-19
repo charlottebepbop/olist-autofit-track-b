@@ -1,0 +1,150 @@
+{
+  "session_id": "15ae99",
+  "dataset": {
+    "train_csv": "data/train_temporal.csv",
+    "test_csv": "data/test_temporal.csv",
+    "folds": "5 chronological blocks (fold 0..4, fold -1 pinned to train)"
+  },
+  "budget": {
+    "max_iterations": 5,
+    "max_cost_usd": 5,
+    "effort": "medium",
+    "model": "claude-opus-5-5"
+  },
+  "experiments_done": 5,
+  "llm_cost_usd": 0.3281,
+  "cv_baseline_ap": 0.22327,
+  "cv_best_ap": 0.23422,
+  "cv_ensemble_ap": 0.234937,
+  "plain_tabpfn_holdout_ap_temporal": 0.226688,
+  "plain_tabpfn_holdout_ap_with_ts": 0.235426,
+  "final_model": [
+    "005_seller_route_aggs",
+    "002_structural_feats"
+  ],
+  "report_html": "reports/run-c-temporal.html",
+  "experiments": [
+    {
+      "number": 1,
+      "name": "baseline",
+      "cv_ap": 0.22327
+    },
+    {
+      "number": 2,
+      "name": "structural_feats",
+      "cv_ap": 0.2316,
+      "holdout_ap": 0.219184,
+      "ensemble_weight": 0.3333
+    },
+    {
+      "number": 3,
+      "name": "route_te",
+      "cv_ap": 0.2321,
+      "holdout_ap": 0.19196
+    },
+    {
+      "number": 4,
+      "name": "zip3_categorical",
+      "cv_ap": 0.224,
+      "holdout_ap": 0.219982
+    },
+    {
+      "number": 5,
+      "name": "seller_route_aggs",
+      "cv_ap": 0.23422,
+      "holdout_ap": 0.204719,
+      "ensemble_weight": 0.6667
+    }
+  ],
+  "holdout_metrics": {
+    "run_c_final": {
+      "session_id": "15ae99",
+      "label": "005_seller_route_aggs + 002_structural_feats (ensemble)",
+      "predictions_csv": "reports/preds/run_c_final_test_preds.csv",
+      "holdout_rows": 18603,
+      "holdout_positives": 1019,
+      "holdout_base_rate": 0.054776,
+      "holdout_average_precision": 0.211218,
+      "holdout_roc_auc": 0.809527,
+      "top_10pct_count": 1860,
+      "top_10pct_positives_caught": 417,
+      "top_10pct_recall": 0.409225,
+      "top_10pct_precision": 0.224194,
+      "top_10pct_lift": 4.0929,
+      "recommended_thresholds": {
+        "high_min_proba": 0.2051,
+        "medium_min_proba": 0.1034,
+        "high_tier_late_rate": 0.2246,
+        "medium_tier_late_rate": 0.0957,
+        "low_tier_late_rate": 0.0188,
+        "high_plus_medium_recall": 0.7596
+      }
+    },
+    "run_c_exp2": {
+      "session_id": "15ae99",
+      "label": "002_structural_feats",
+      "predictions_csv": "reports/preds/run_c_exp2_test_preds.csv",
+      "holdout_rows": 18603,
+      "holdout_positives": 1019,
+      "holdout_base_rate": 0.054776,
+      "holdout_average_precision": 0.219184,
+      "holdout_roc_auc": 0.815385,
+      "top_10pct_count": 1860,
+      "top_10pct_positives_caught": 438,
+      "top_10pct_recall": 0.429833,
+      "top_10pct_precision": 0.235484,
+      "top_10pct_lift": 4.299,
+      "recommended_thresholds": {
+        "high_min_proba": 0.1918,
+        "medium_min_proba": 0.098,
+        "high_tier_late_rate": 0.2354,
+        "medium_tier_late_rate": 0.0927,
+        "low_tier_late_rate": 0.0181,
+        "high_plus_medium_recall": 0.7684
+      }
+    },
+    "run_c_exp4": {
+      "session_id": "15ae99",
+      "label": "004_zip3_categorical",
+      "predictions_csv": "reports/preds/run_c_exp4_test_preds.csv",
+      "holdout_rows": 18603,
+      "holdout_positives": 1019,
+      "holdout_base_rate": 0.054776,
+      "holdout_average_precision": 0.219982,
+      "holdout_roc_auc": 0.811113,
+      "top_10pct_count": 1860,
+      "top_10pct_positives_caught": 406,
+      "top_10pct_recall": 0.39843,
+      "top_10pct_precision": 0.21828,
+      "top_10pct_lift": 3.9849,
+      "recommended_thresholds": {
+        "high_min_proba": 0.2121,
+        "medium_min_proba": 0.0996,
+        "high_tier_late_rate": 0.2182,
+        "medium_tier_late_rate": 0.0989,
+        "low_tier_late_rate": 0.0188,
+        "high_plus_medium_recall": 0.7596
+      }
+    }
+  },
+  "winner": {
+    "session_id": "15ae99",
+    "experiment_number": 2,
+    "experiment_name": "002_structural_feats",
+    "holdout_ap": 0.219184,
+    "holdout_roc_auc": 0.815385,
+    "top_10pct_recall": 0.429833,
+    "top_10pct_positives_caught": 438,
+    "top_10pct_lift": 4.299,
+    "recommended_thresholds": {
+      "high_min_proba": 0.1918,
+      "medium_min_proba": 0.098,
+      "high_tier_late_rate": 0.2354,
+      "medium_tier_late_rate": 0.0927,
+      "low_tier_late_rate": 0.0181,
+      "high_plus_medium_recall": 0.7684
+    },
+    "note": "Selected for Phase 3 wrapper: highest ROC-AUC (0.8154) and highest top-10% recall (42.98% = 438/1,019 late orders, 4.30x lift), virtually tied for top AP (0.2192 vs 0.2200 for 004_zip3_categorical), and pre-fitted in session 15ae99 for fast inference."
+  },
+  "tabpfn_tokens_left_after_run_c": 2813434
+}
