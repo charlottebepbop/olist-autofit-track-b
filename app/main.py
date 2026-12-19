@@ -226,7 +226,7 @@ el("dl-csv").onclick = function() {
   var lines = [cols.join(",")].concat(lastData.predictions.map(function(r) {
     return cols.map(function(c) { return JSON.stringify(c === "risk_drivers" ? r[c].join("; ") : (r[c] == null ? "" : r[c])); }).join(",");
   }));
-  var blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  var blob = new Blob([lines.join("\\n")], { type: "text/csv" });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "olist_scored_orders.csv";
