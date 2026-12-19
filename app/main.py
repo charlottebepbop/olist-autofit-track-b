@@ -232,7 +232,7 @@ el("dl-csv").onclick = function() {
   a.download = "olist_scored_orders.csv";
   a.click();
 };
-<\/script>
+</script>
 </body>
 </html>
 """
