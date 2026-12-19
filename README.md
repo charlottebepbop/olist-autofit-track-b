@@ -3,7 +3,7 @@
 Predict late e-commerce deliveries at order approval using **Prior Labs Autofit** and **TabPFN-4**, wrapped in a triggerable FastAPI service, single-page CSV upload UI, and n8n Slack alert workflow. Anyone can score incoming orders and fire SLA alerts without opening Claude Code.
 
 - **Autofit interface used:** CLI (`autofit 0.1.2`, `tabpfn-client 0.11.5`, `claude-opus-5-5` agent)
-- **Active model:** Session `15ae99`, experiment `002_structural_feats` (time-blocked 5-fold CV)
+- **Active model:** Session `15ae99`, experiment `002_structural_feats` (time-blocked 5-fold cross-validation, CV)
 - **Dataset:** 96,456 delivered Olist orders (25 approval-time features, zero target leakage)
 
 ## 3-command quickstart
@@ -22,7 +22,7 @@ curl -F "file=@data/sample_incoming_orders.csv" http://127.0.0.1:8091/score
 
 *Note: TabPFN-4 inference uses `TABPFN_TOKEN` at runtime. If `TABPFN_TOKEN` is missing, `POST /score` returns HTTP 503 with setup instructions.*
 
-## Verified benchmark: Random CV vs Temporal CV + Steering
+## Verified benchmark: Random vs temporal cross-validation (CV) + steering
 
 Holdout: `18,603` unseen delivered orders from `2018-06-01` to `2018-08-29` (`1,019` late, `5.48%` base rate). Training split: `77,853` orders from `2016-09-15` to `2018-05-31` (`6,807` late, `8.74%` base rate).
 

@@ -1,4 +1,4 @@
-# Time-blocked CV turned a leaking Autofit model into a 4.3x-lift delivery alert workflow
+# Time-blocked cross-validation turned a leaking Autofit model into a 4.3x-lift delivery alert workflow
 
 **Project:** Prior Labs Advent of TabPFN-4, Door 03 (Track B)  
 **Date:** 19 Dec 2026  
@@ -12,7 +12,7 @@ We built a triggerable late-delivery risk workflow for Olist e-commerce orders o
 
 The main modeling finding came from comparing three Autofit runs across 13 experiments (`$0.86` total LLM spend):
 
-- **Default random CV hid temporal overfitting.** Run A jumped from `0.2041` to `0.4240` random CV average precision (AP), then collapsed to `0.1697` on unseen June to August 2018 orders.
+- **Default random cross-validation (CV) hid temporal overfitting.** Run A jumped from `0.2041` to `0.4240` random CV average precision (AP), then collapsed to `0.1697` on unseen June to August 2018 orders.
 - **Domain steering helped, while random CV still picked the wrong final model.** Run B (`003_route_oof_te`) lifted holdout AP to `0.2104`, while random CV promoted a rolling 30-day rate feature (`004_causal_state_rate30`) that fell to `0.1231` on the holdout.
 - **Native time-blocked CV fixed the mirage.** Run C used Autofit's built-in `fold` column with 5 contiguous 6 to 8 week blocks and dropped raw `purchase_ts`. Its best pipeline (`002_structural_feats`) reached `0.8154` holdout ROC-AUC, `0.2192` holdout AP, and `42.98%` recall in the top 10% riskiest orders (`438` of `1,019` late orders caught, `4.30x` lift, `+84` more late orders caught than Run A).
 - **Plain TabPFN-4 stayed `0.0075` AP ahead on the exact same 25 columns (`0.2267` vs `0.2192`).** Fixing validation closed almost the entire generalization gap (`-0.0657` in Run A down to `-0.0075` in Run C).
