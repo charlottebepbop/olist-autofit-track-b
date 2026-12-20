@@ -14,6 +14,7 @@ from app.model import (
     SAMPLE_CSV,
     THRESHOLDS,
     InferenceError,
+    InferenceTimeoutError,
     MissingTokenError,
     score_dataframe,
 )
@@ -260,6 +261,8 @@ def _handle_score(df: pd.DataFrame) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except InferenceTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
     except InferenceError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
