@@ -4,4 +4,5 @@ python-multipart>=0.0.9
 pandas>=2.2.0
 scikit-learn>=1.5.0
 psycopg2-binary>=2.9.9
-git+https://github.com/PriorLabs/autofit#subdirectory=plugins/autofit
+# autofit 0.1.2, pinned to the commit of the local source the .venv was built from
+autofit @ git+https://github.com/PriorLabs/autofit@8618df81fb74f8667c95317e49ea8c0e7cd27cd4#subdirectory=plugins/autofit

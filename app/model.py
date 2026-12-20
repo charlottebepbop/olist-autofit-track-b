@@ -14,12 +14,15 @@ from typing import Any
 
 import pandas as pd
 
+SCORING_TIMEOUT_S = 180  # keep below the n8n HTTP timeout (200000 ms)
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SAMPLE_CSV = REPO_ROOT / "data" / "sample_incoming_orders.csv"
 
 SESSION_ID = os.environ.get("AUTOFIT_SESSION_ID", "15ae99")
 EXPERIMENT_NUMBER = os.environ.get("AUTOFIT_EXPERIMENT", "2")
-EXPERIMENT_NAME = "002_structural_feats"
+_EXPERIMENT_NAMES = {"2": "002_structural_feats"}
+EXPERIMENT_NAME = _EXPERIMENT_NAMES.get(EXPERIMENT_NUMBER, f"experiment_{EXPERIMENT_NUMBER}")
 
 # Verified holdout metrics on data/test_temporal.csv (18,603 June-Aug 2018 orders, 1,019 late)
 MODEL_METADATA: dict[str, Any] = {
@@ -80,6 +83,10 @@ class MissingTokenError(RuntimeError):
 
 class InferenceError(RuntimeError):
     """Raised when Autofit prediction fails."""
+
+
+class InferenceTimeoutError(InferenceError):
+    """Raised when autofit predict exceeds the scoring timeout."""
 
 
 def _find_autofit_bin() -> str:
@@ -204,12 +211,21 @@ def score_dataframe(df: pd.DataFrame) -> dict[str, Any]:
             "PATH": os.environ.get("PATH", ""),
             "TABPFN_TOKEN": token,
         }
-        proc = subprocess.run(cmd, capture_output=True, text=True, env=sub_env, timeout=180)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, env=sub_env, timeout=SCORING_TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            raise InferenceTimeoutError(f"autofit predict timed out after {SCORING_TIMEOUT_S}s") from exc
         if proc.returncode != 0 or not out_csv.exists():
             err = (proc.stderr or proc.stdout or "unknown error").strip()
             raise InferenceError(f"autofit predict failed (exit {proc.returncode}): {err[:400]}")
         preds = pd.read_csv(out_csv)
 
+    if "proba_1" not in preds.columns:
+        raise InferenceError(f"autofit predict output is missing 'proba_1' (columns: {list(preds.columns)})")
+    if len(preds) != len(work):
+        raise InferenceError(
+            f"autofit predict returned {len(preds)} rows for {len(work)} input rows; refusing to match by position"
+        )
     probs = preds["proba_1"].astype(float).tolist()
     records: list[dict[str, Any]] = []
     for idx, prob in enumerate(probs):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 from typing import Any
 
@@ -14,6 +15,7 @@ from app.model import (
     SAMPLE_CSV,
     THRESHOLDS,
     InferenceError,
+    InferenceTimeoutError,
     MissingTokenError,
     score_dataframe,
 )
@@ -140,6 +142,9 @@ INDEX_HTML = """<!doctype html>
 </div>
 <script>
 var lastData = null, activeTier = "all";
+function esc(s) {
+  return String(s === null || s === undefined ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 function el(id) { return document.getElementById(id); }
 function setStatus(msg, isErr) { el("status").textContent = msg; el("status").className = "status" + (isErr ? " err" : ""); }
 
@@ -162,13 +167,13 @@ function renderTable() {
     var w = Math.min(100, Math.round(r.late_probability * 100));
     var lead = r.estimated_lead_days !== null ? r.estimated_lead_days + "d" : "-";
     return '<tr>' +
-      '<td class="mono">' + r.order_id.slice(0, 12) + '</td>' +
-      '<td class="mono"><span class="bar ' + r.risk_tier + '"><i style="width:' + w + '%"></i></span>' + pct + '%</td>' +
-      '<td><span class="badge ' + r.risk_tier + '">' + r.risk_tier + '</span></td>' +
-      '<td class="mono">' + r.seller_state + '&rarr;' + r.customer_state + '</td>' +
-      '<td>' + lead + '</td>' +
-      '<td>' + r.product_category + '</td>' +
-      '<td>' + r.risk_drivers.join(" · ") + '</td>' +
+      '<td class="mono">' + esc(String(r.order_id).slice(0, 12)) + '</td>' +
+      '<td class="mono"><span class="bar ' + esc(r.risk_tier) + '"><i style="width:' + w + '%"></i></span>' + pct + '%</td>' +
+      '<td><span class="badge ' + esc(r.risk_tier) + '">' + esc(r.risk_tier) + '</span></td>' +
+      '<td class="mono">' + esc(r.seller_state) + '&rarr;' + esc(r.customer_state) + '</td>' +
+      '<td>' + esc(lead) + '</td>' +
+      '<td>' + esc(r.product_category) + '</td>' +
+      '<td>' + esc(r.risk_drivers.join(" · ")) + '</td>' +
       '</tr>';
   }).join("");
 }
@@ -247,6 +252,7 @@ def index() -> str:
 def health() -> dict[str, Any]:
     return {
         "status": "ok",
+        # Reports only whether a token is set (never its value). Remove if /health is exposed publicly.
         "token_configured": bool(os.environ.get("TABPFN_TOKEN", "").strip()),
         "model": MODEL_METADATA,
         "thresholds": THRESHOLDS,
@@ -260,12 +266,25 @@ def _handle_score(df: pd.DataFrame) -> dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except InferenceTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
     except InferenceError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+MAX_BODY_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _check_size(n: int) -> None:
+    if n > MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail=f"Request body too large (limit {MAX_BODY_BYTES} bytes).")
+
+
 @app.post("/score")
 async def score(request: Request) -> dict[str, Any]:
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit():
+        _check_size(int(declared))
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" in content_type:
         form = await request.form()
@@ -273,19 +292,23 @@ async def score(request: Request) -> dict[str, Any]:
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(status_code=400, detail="Expected multipart field 'file' with a CSV upload.")
         raw = await upload.read()
+        _check_size(len(raw))
         try:
             df = pd.read_csv(io.BytesIO(raw))
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid CSV: {exc}") from exc
     elif "text/csv" in content_type:
         raw = await request.body()
+        _check_size(len(raw))
         try:
             df = pd.read_csv(io.BytesIO(raw))
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Invalid CSV: {exc}") from exc
     else:
         try:
-            payload = await request.json()
+            body = await request.body()
+            _check_size(len(body))
+            payload = json.loads(body)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Expected multipart CSV or JSON body: {exc}") from exc
         rows = payload.get("orders") if isinstance(payload, dict) else payload
