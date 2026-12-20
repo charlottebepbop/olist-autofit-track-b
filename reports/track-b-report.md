@@ -8,16 +8,16 @@
 
 ## Summary: $0.86 in Autofit runs produced a live alert workflow and caught a validation trap
 
-We built a triggerable late-delivery risk workflow for Olist e-commerce orders on top of Prior Labs Autofit and TabPFN-4. Anyone on an operations team can upload a CSV of newly approved orders, see a ranked risk table, and trigger a Slack SLA alert via n8n without opening Claude Code.
+We built a triggerable late-delivery risk workflow for Olist e-commerce orders on top of Prior Labs Autofit and TabPFN-4. With a local fitted session and a `TABPFN_TOKEN`, anyone on an operations team can upload a CSV of newly approved orders, see a ranked risk table, and trigger a Slack SLA alert via n8n without opening Claude Code.
 
 The main modeling finding came from comparing three Autofit runs across 13 experiments (`$0.86` total LLM spend):
 
 - **Default random cross-validation (CV) hid temporal overfitting.** Run A jumped from `0.2041` to `0.4240` random CV average precision (AP), then collapsed to `0.1697` on unseen June to August 2018 orders.
 - **Domain steering helped, while random CV still picked the wrong final model.** Run B (`003_route_oof_te`) lifted holdout AP to `0.2104`, while random CV promoted a rolling 30-day rate feature (`004_causal_state_rate30`) that fell to `0.1231` on the holdout.
-- **Native time-blocked CV fixed the mirage.** Run C used Autofit's built-in `fold` column with 5 contiguous 6 to 8 week blocks and dropped raw `purchase_ts`. Its best pipeline (`002_structural_feats`) reached `0.8154` holdout ROC-AUC, `0.2192` holdout AP, and `42.98%` recall in the top 10% riskiest orders (`438` of `1,019` late orders caught, `4.30x` lift, `+84` more late orders caught than Run A).
-- **Plain TabPFN-4 stayed `0.0075` AP ahead on the exact same 25 columns (`0.2267` vs `0.2192`).** Fixing validation closed almost the entire generalization gap (`-0.0657` in Run A down to `-0.0075` in Run C).
+- **Native time-blocked CV substantially reduced the CV-to-holdout discrepancy.** Run C used Autofit's built-in `fold` column with 5 contiguous 6 to 8 week blocks and dropped raw `purchase_ts`. Its best pipeline (`002_structural_feats`) reached `0.8154` holdout ROC-AUC, `0.2192` holdout AP, and `42.98%` recall in the top 10% riskiest orders (`438` of `1,019` late orders caught, `4.30x` lift, `+84` more late orders caught than Run A).
+- **Plain TabPFN-4 stayed `0.0075` AP ahead on the exact same 25 columns (`0.2267` vs `0.2192`).** The gap between holdout AP and plain TabPFN holdout AP shrank from `-0.0657` in Run A (`0.1697` vs `0.2354`) to `-0.0075` in Run C (`0.2192` vs `0.2267`). This is a holdout-vs-plain-TabPFN gap, not a CV-vs-holdout gap.
 
-## Dataset: 96,456 delivered Olist orders with zero post-approval leakage
+## Dataset: 96,456 delivered Olist orders with no direct delivery-outcome features
 
 All rows were exported from the local Olist Postgres database via `scripts/export_olist_dataset.py`. The binary target is `is_late` (`order_delivered_customer_date > order_estimated_delivery_date`). Every feature is known at order approval time. Carrier handoff timestamps, actual delivery dates, order status, and customer review scores are excluded.
 
@@ -36,8 +36,8 @@ All three sessions ran headless through `autofit start` in a stripped environmen
 
 | Model / Experiment | Session | CV setup | CV AP | Holdout AP | Holdout ROC-AUC | Top-10% Recall (1,860 orders) | Top-10% Lift | LLM cost |
 |---|---|---|---|---|---|---|---|---|
-| Plain TabPFN (with `purchase_ts`) | `1acb53` / `638da0` | None | 0.2041 | 0.2354 | — | — | — | — |
-| Plain TabPFN (no `purchase_ts`) | `15ae99` | None | 0.2233 | 0.2267 | — | — | — | — |
+| Plain TabPFN (with `purchase_ts`) | `1acb53` / `638da0` | None | — | 0.2354 | — | — | — | — |
+| Plain TabPFN (no `purchase_ts`) | `15ae99` | None | — | 0.2267 | — | — | — | — |
 | **Run C exp 2 (`002_structural_feats`)** | `15ae99` | 5-fold time-blocked | 0.2316 | **0.2192** | **0.8154** | **42.98%** (438 / 1,019) | **4.30x** | $0.3281 (5 exps) |
 | Run C exp 4 (`004_zip3_categorical`) | `15ae99` | 5-fold time-blocked | 0.2240 | 0.2200 | 0.8111 | 39.84% (406 / 1,019) | 3.98x | (incl. above) |
 | Run C final (`005` + `002` ensemble) | `15ae99` | 5-fold time-blocked | 0.2349 | 0.2112 | 0.8095 | 40.92% (417 / 1,019) | 4.09x | (incl. above) |
@@ -54,9 +54,9 @@ Total LLM spend across all 13 experiments: **`$0.8626`**. Daily TabPFN tokens re
 2. **Run B (domain-steered, session `638da0`):** We steered Autofit toward shipping routes (`seller_state -> customer_state`), promised lead time relative to the route median, and bulky-item proxies (`freight_to_price`, weight, volume). The agent paused on `data_issue` when it spotted `purchase_ts` acting as an ordinal timeline. Removing timeline features lifted holdout AP to `0.2104` (`003_route_oof_te`), while the final experiment's rolling 30-day state late rate froze at May 2018 values and dropped to `0.1231`.
 3. **Run C (time-blocked CV, session `15ae99`):** Inspecting `autofit/core/evaluate.py` showed native support for a `fold` column where negative values stay pinned to training. `scripts/prepare_temporal_split.py` dropped `purchase_ts` and assigned 5 contiguous chronological blocks (`fold 0..4`, pre-Oct 2017 pinned to `-1`). CV scores (`0.2233` to `0.2349`) now tracked holdout performance (`0.2112` to `0.2200`). We selected `002_structural_feats` for production because it achieved the highest ROC-AUC (`0.8154`), the highest top-10% recall (`42.98%`), and runs pre-fitted out of session `15ae99`.
 
-## Operational workflow: Anyone can score a CSV and fire Slack alerts without Claude Code
+## Operational workflow: Scoring a CSV and firing Slack alerts needs a local fitted session and a TABPFN_TOKEN
 
-The active model (`15ae99` / `002_structural_feats`) is wrapped in a lightweight FastAPI app (`app/main.py`, `app/model.py`) that shells out cleanly to `autofit predict` and applies holdout-calibrated SLA thresholds:
+The active model (`15ae99` / `002_structural_feats`) is wrapped in a lightweight FastAPI app (`app/main.py`, `app/model.py`) that shells out cleanly to `autofit predict` and applies SLA thresholds derived from holdout percentiles (calibration not established):
 
 - **High risk (`>= 0.1918`):** Top 10% of orders (`23.55%` actual holdout late rate, `4.30x` lift). Triggers immediate ops intervention.
 - **Medium risk (`0.0980` to `0.1917`):** Watchlist tier (p70 to p90, `9.27%` holdout late rate). High plus medium tiers together capture `76.84%` of all late orders.
@@ -84,6 +84,19 @@ _Model: Autofit session `15ae99` (`002_structural_feats`, holdout ROC-AUC 0.8154
 ```
 
 An importable n8n workflow (`n8n/olist-late-delivery-alert.json`) exposes a `POST /olist-risk-check` webhook, forwards batches to `POST /score`, checks `summary.high_risk_count > 0`, and posts `alert_summary` to Slack (`#ops-delivery-alerts`).
+
+## Limitations
+
+- **The holdout is a development set, not a clean test.** The 18,603-row holdout also picked the model (experiment `002_structural_feats`) and set the risk thresholds. The headline numbers are optimistic for that reason.
+- **Delivered-only filtering adds selection bias.** Orders that were not yet delivered at export time are dropped, so late orders near the cutoff are under-represented (right-censoring).
+- **"Time-blocked CV" is blocked k-fold, not expanding-window.** Each fold is a contiguous date block, but a fold can be validated by a model trained on later rows.
+- **No calibration is shown.** Probabilities are used for ranking. Do not read the mean score as a late rate.
+- **Score thresholds are fixed.** They come from holdout percentiles and do not adapt to drift.
+- **Alert workflow is a demo.** The endpoints have no authentication.
+
+> Note: the CV AP values for the plain TabPFN rows are Autofit baseline CV scores, not plain TabPFN CV scores. Autofit baseline CV AP was 0.2041 (Runs A and B, random CV) and 0.2233 (Run C, time-blocked CV). The plain TabPFN rows have no CV result.
+
+The fitted session `15ae99` is not in the repo (see README, "Fitted session is not in this repo").
 
 ## Honest limits and what did not work
 
