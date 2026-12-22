@@ -11,12 +11,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app.model import (
+    FEATURE_COLUMNS,
     MODEL_METADATA,
     SAMPLE_CSV,
     THRESHOLDS,
     InferenceError,
     InferenceTimeoutError,
     MissingTokenError,
+    load_saved_demo,
     score_dataframe,
 )
 
@@ -42,14 +44,17 @@ INDEX_HTML = """<!doctype html>
   h1 { margin:0; font-size:22px; letter-spacing:-0.02em; }
   .sub { color:var(--muted); font-size:13px; margin-top:4px; }
   .pill { background:#0b2538; color:var(--accent); border:1px solid #164e63; padding:5px 10px; border-radius:999px; font-size:12px; font-family:ui-monospace,monospace; }
-  .controls { display:grid; grid-template-columns:1fr auto; gap:14px; align-items:stretch; margin-bottom:20px; }
-  @media (max-width:720px){ .controls{ grid-template-columns:1fr; } }
-  .drop { border:2px dashed var(--border); border-radius:12px; padding:18px 20px; background:var(--card); cursor:pointer; transition:.15s; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .controls { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:stretch; margin-bottom:20px; }
+  @media (max-width:860px){ .controls{ grid-template-columns:1fr; } }
+  .drop { border:2px dashed var(--border); border-radius:12px; padding:16px 18px; background:var(--card); cursor:pointer; transition:.15s; display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .drop.drag { border-color:var(--accent); background:#172554; }
   .drop input { display:none; }
-  .btn { background:var(--accent); color:#082f49; border:0; border-radius:10px; padding:12px 18px; font-weight:700; font-size:14px; cursor:pointer; transition:.15s; }
+  .btn { background:var(--accent); color:#082f49; border:0; border-radius:10px; padding:12px 16px; font-weight:700; font-size:14px; cursor:pointer; transition:.15s; }
   .btn:hover { filter:brightness(1.08); }
   .btn:disabled { opacity:.5; cursor:wait; }
+  .btn-demo { background:#10b981; color:#052e16; border:0; border-radius:10px; padding:12px 16px; font-weight:700; font-size:14px; cursor:pointer; transition:.15s; }
+  .btn-demo:hover { filter:brightness(1.08); }
+  .btn-demo:disabled { opacity:.5; cursor:wait; }
   .btn-sec { background:transparent; color:var(--text); border:1px solid var(--border); padding:8px 12px; font-size:13px; font-weight:600; border-radius:8px; cursor:pointer; }
   .btn-sec.active { border-color:var(--accent); color:var(--accent); }
   .status { margin-bottom:16px; font-size:13px; color:var(--muted); min-height:20px; }
@@ -93,16 +98,17 @@ INDEX_HTML = """<!doctype html>
   <div class="controls">
     <label class="drop" id="dropzone">
       <div>
-        <strong>Drop an Olist orders CSV here</strong> or click to browse
-        <div class="sub">Uses approval-time features only (route, promised lead time, freight/weight, category)</div>
+        <strong>Drop a 25-feature Olist CSV here</strong> or click to browse
+        <div class="sub">Requires the 25 approval-time feature columns listed in README.md (optional order_id)</div>
       </div>
       <span class="btn-sec">Choose CSV</span>
       <input type="file" id="file-input" accept=".csv,text/csv" />
     </label>
-    <button class="btn" id="sample-btn">Try 100 sample Olist orders</button>
+    <button class="btn-demo" id="demo-btn">Replay saved demo (no API key required)</button>
+    <button class="btn" id="sample-btn">Live score 100 sample orders</button>
   </div>
 
-  <div class="status" id="status">Ready. Click "Try 100 sample Olist orders" or upload a CSV to score via Autofit + TabPFN-4.</div>
+  <div class="status" id="status">Ready. Click "Replay saved demo (no API key required)" to inspect the saved 100-order output offline, or run live scoring with a local Autofit session and TABPFN_TOKEN.</div>
 
   <div id="results" class="hidden">
     <div class="kpis">
@@ -133,7 +139,7 @@ INDEX_HTML = """<!doctype html>
     <div class="tbl-wrap">
       <table>
         <thead>
-          <tr><th>Order ID</th><th>Late Prob</th><th>Tier</th><th>Route</th><th>Est. Lead</th><th>Category</th><th>Key Risk Drivers</th></tr>
+          <tr><th>Order ID</th><th>Late Prob</th><th>Tier</th><th>Route</th><th>Est. Lead</th><th>Category</th><th>Operational Flags</th></tr>
         </thead>
         <tbody id="tbody"></tbody>
       </table>
@@ -147,6 +153,10 @@ function esc(s) {
 }
 function el(id) { return document.getElementById(id); }
 function setStatus(msg, isErr) { el("status").textContent = msg; el("status").className = "status" + (isErr ? " err" : ""); }
+
+function getFlags(r) {
+  return r.operational_flags || r.risk_drivers || [];
+}
 
 function render(data) {
   lastData = data;
@@ -173,34 +183,39 @@ function renderTable() {
       '<td class="mono">' + esc(r.seller_state) + '&rarr;' + esc(r.customer_state) + '</td>' +
       '<td>' + esc(lead) + '</td>' +
       '<td>' + esc(r.product_category) + '</td>' +
-      '<td>' + esc(r.risk_drivers.join(" · ")) + '</td>' +
+      '<td>' + esc(getFlags(r).join(" · ")) + '</td>' +
       '</tr>';
   }).join("");
 }
 
-async function runScore(fetchPromise, label) {
+async function runScore(fetchPromise, label, isReplay) {
   el("sample-btn").disabled = true;
-  setStatus("Scoring " + label + " via Autofit session 15ae99 (TabPFN-4 API)...");
+  el("demo-btn").disabled = true;
+  setStatus(isReplay ? "Loading saved 100-order demo from reports/sample-score-response.json..." : "Scoring " + label + " via Autofit session 15ae99 (TabPFN-4 API)...");
   try {
     var res = await fetchPromise;
     var body = await res.json();
     if (!res.ok) throw new Error(body.detail || ("HTTP " + res.status));
     render(body);
-    setStatus("Scored " + body.summary.total_orders + " orders: " + body.summary.high_risk_count + " high-risk, " + body.summary.medium_risk_count + " medium-risk.");
+    var prefix = isReplay ? "Replayed saved demo (" : "Scored ";
+    var suffix = isReplay ? " orders, offline): " : " orders: ";
+    setStatus(prefix + body.summary.total_orders + suffix + body.summary.high_risk_count + " high-risk, " + body.summary.medium_risk_count + " medium-risk.");
   } catch (e) {
     setStatus("Error: " + e.message, true);
   } finally {
     el("sample-btn").disabled = false;
+    el("demo-btn").disabled = false;
   }
 }
 
-el("sample-btn").onclick = function() { runScore(fetch("/score-sample", { method: "POST" }), "100 sample Olist orders"); };
+el("demo-btn").onclick = function() { runScore(fetch("/demo-saved"), "saved demo", true); };
+el("sample-btn").onclick = function() { runScore(fetch("/score-sample", { method: "POST" }), "100 sample Olist orders", false); };
 
 function uploadFile(file) {
   if (!file) return;
   var fd = new FormData();
   fd.append("file", file);
-  runScore(fetch("/score", { method: "POST", body: fd }), file.name);
+  runScore(fetch("/score", { method: "POST", body: fd }), file.name, false);
 }
 
 el("file-input").onchange = function(e) { uploadFile(e.target.files[0]); };
@@ -227,9 +242,9 @@ el("copy-alert").onclick = function() {
 
 el("dl-csv").onclick = function() {
   if (!lastData) return;
-  var cols = ["order_id","late_probability","risk_tier","seller_state","customer_state","estimated_lead_days","product_category","risk_drivers"];
+  var cols = ["order_id","late_probability","risk_tier","seller_state","customer_state","estimated_lead_days","product_category","operational_flags"];
   var lines = [cols.join(",")].concat(lastData.predictions.map(function(r) {
-    return cols.map(function(c) { return JSON.stringify(c === "risk_drivers" ? r[c].join("; ") : (r[c] == null ? "" : r[c])); }).join(",");
+    return cols.map(function(c) { return JSON.stringify(c === "operational_flags" ? getFlags(r).join("; ") : (r[c] == null ? "" : r[c])); }).join(",");
   }));
   var blob = new Blob([lines.join("\\n")], { type: "text/csv" });
   var a = document.createElement("a");
@@ -256,7 +271,16 @@ def health() -> dict[str, Any]:
         "token_configured": bool(os.environ.get("TABPFN_TOKEN", "").strip()),
         "model": MODEL_METADATA,
         "thresholds": THRESHOLDS,
+        "required_feature_columns": FEATURE_COLUMNS,
     }
+
+
+@app.get("/demo-saved")
+def demo_saved() -> dict[str, Any]:
+    try:
+        return load_saved_demo()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 def _handle_score(df: pd.DataFrame) -> dict[str, Any]:

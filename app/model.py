@@ -1,10 +1,12 @@
-"""Inference wrapper around the winning Autofit CLI session (15ae99, 002_structural_feats).
+"""Inference wrapper around the selected Autofit CLI session (15ae99, 002_structural_feats).
 
 Invokes Autofit's saved model via the 'autofit predict' CLI without opening Claude Code.
-Requires TABPFN_TOKEN in the environment for TabPFN-4 API inference.
+Live inference requires TABPFN_TOKEN and a local fitted Autofit session.
+Saved demo replay reads reports/sample-score-response.json with zero API calls.
 """
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import shutil
@@ -18,6 +20,7 @@ SCORING_TIMEOUT_S = 180  # keep below the n8n HTTP timeout (200000 ms)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 SAMPLE_CSV = REPO_ROOT / "data" / "sample_incoming_orders.csv"
+SAVED_DEMO_JSON = REPO_ROOT / "reports" / "sample-score-response.json"
 
 SESSION_ID = os.environ.get("AUTOFIT_SESSION_ID", "15ae99")
 EXPERIMENT_NUMBER = os.environ.get("AUTOFIT_EXPERIMENT", "2")
@@ -40,7 +43,7 @@ MODEL_METADATA: dict[str, Any] = {
     "top_10pct_lift": 4.30,
 }
 
-# Verified holdout percentile thresholds (p90 = top 10%, p70 = next 20%)
+# Fixed probability thresholds derived from holdout percentiles (p90 = 0.1918, p70 = 0.0980)
 THRESHOLDS: dict[str, float] = {
     "high_min_proba": 0.1918,
     "medium_min_proba": 0.0980,
@@ -107,33 +110,34 @@ def classify_tier(prob: float) -> str:
     return "low"
 
 
-def explain_drivers(row: pd.Series) -> list[str]:
-    drivers: list[str] = []
+def extract_operational_flags(row: pd.Series) -> list[str]:
+    """Return rule-based operational flags for ops triage (separate from model attributions)."""
+    flags: list[str] = []
     s_state = str(row.get("seller_state") or "").upper()
     c_state = str(row.get("customer_state") or "").upper()
     if s_state and c_state and s_state != c_state:
         if c_state in REMOTE_STATES:
-            drivers.append(f"Remote cross-state route ({s_state}->{c_state})")
+            flags.append(f"Remote cross-state route ({s_state}->{c_state})")
         else:
-            drivers.append(f"Cross-state route ({s_state}->{c_state})")
+            flags.append(f"Cross-state route ({s_state}->{c_state})")
     lead = row.get("estimated_lead_days")
     if pd.notna(lead) and float(lead) < 12.0:
-        drivers.append(f"Tight promised lead ({float(lead):.1f}d)")
+        flags.append(f"Tight promised lead ({float(lead):.1f}d)")
     ftp = row.get("freight_to_price")
     if pd.notna(ftp) and float(ftp) >= 0.35:
-        drivers.append(f"High freight ratio ({float(ftp):.0%})")
+        flags.append(f"High freight ratio ({float(ftp):.0%})")
     wt = row.get("total_weight_g")
     if pd.notna(wt) and float(wt) >= 5000.0:
-        drivers.append(f"Heavy parcel ({float(wt)/1000:.1f} kg)")
+        flags.append(f"Heavy parcel ({float(wt)/1000:.1f} kg)")
     delay = row.get("approval_delay_hours")
     if pd.notna(delay) and float(delay) >= 24.0:
-        drivers.append(f"Slow approval ({float(delay):.0f}h)")
+        flags.append(f"Slow approval ({float(delay):.0f}h)")
     n_items = row.get("n_items")
     if pd.notna(n_items) and int(n_items) >= 3:
-        drivers.append(f"Multi-item order ({int(n_items)} items)")
-    if not drivers:
-        drivers.append("Standard route & package profile")
-    return drivers[:3]
+        flags.append(f"Multi-item order ({int(n_items)} items)")
+    if not flags:
+        flags.append("Standard route & package profile")
+    return flags[:3]
 
 
 def format_alert_summary(summary: dict[str, Any], top_high: list[dict[str, Any]]) -> str:
@@ -147,7 +151,7 @@ def format_alert_summary(summary: dict[str, Any], top_high: list[dict[str, Any]]
         )
     bt = chr(96)
     lines = [
-        f":rotating_light: *Olist Late-Delivery SLA Alert* — *{high_n} high-risk* "
+        f":rotating_light: *Olist Late-Delivery SLA Alert*: *{high_n} high-risk* "
         f"of {total} orders ({med_n} medium-risk, threshold >= {THRESHOLDS['high_min_proba']:.1%})",
         f"_Model: Autofit session {bt}{SESSION_ID}{bt} ({bt}{EXPERIMENT_NAME}{bt}, holdout ROC-AUC {MODEL_METADATA['holdout_roc_auc']:.4f})_",
         "",
@@ -155,15 +159,36 @@ def format_alert_summary(summary: dict[str, Any], top_high: list[dict[str, Any]]
     ]
     for item in top_high[:5]:
         route = f"{item['seller_state']}->{item['customer_state']}"
-        drivers = "; ".join(item["risk_drivers"][:2])
+        flags = "; ".join(item["operational_flags"][:2])
         lead_str = f"{item['estimated_lead_days']:.0f}d" if item["estimated_lead_days"] is not None else "n/a"
         lines.append(
-            f"- {bt}{item['order_id']}{bt} — *{item['late_probability']:.1%}* ({route}, "
-            f"est. {lead_str}) — {drivers}"
+            f"- {bt}{item['order_id']}{bt}: *{item['late_probability']:.1%}* ({route}, "
+            f"est. {lead_str}) | {flags}"
         )
     if high_n > 5:
         lines.append(f"_...and {high_n - 5} more high-risk orders in the scored batch._")
     return "\n".join(lines)
+
+
+def load_saved_demo() -> dict[str, Any]:
+    """Load the saved 100-order response for offline UI replay without API credentials."""
+    if not SAVED_DEMO_JSON.exists():
+        raise FileNotFoundError(f"Saved demo artifact not found: {SAVED_DEMO_JSON}")
+    with SAVED_DEMO_JSON.open() as f:
+        data = json.load(f)
+    normalized_preds: list[dict[str, Any]] = []
+    for row in data.get("predictions", []):
+        item = dict(row)
+        if "operational_flags" not in item:
+            item["operational_flags"] = item.pop("risk_drivers", [])
+        normalized_preds.append(item)
+    return {
+        "demo_mode": True,
+        "source": "reports/sample-score-response.json",
+        "summary": data["summary"],
+        "alert_summary": data["alert_summary"],
+        "predictions": normalized_preds,
+    }
 
 
 def score_dataframe(df: pd.DataFrame) -> dict[str, Any]:
@@ -244,7 +269,7 @@ def score_dataframe(df: pd.DataFrame) -> dict[str, Any]:
                 else None,
                 "total_price": round(float(row["total_price"]), 2) if pd.notna(row.get("total_price")) else None,
                 "total_freight": round(float(row["total_freight"]), 2) if pd.notna(row.get("total_freight")) else None,
-                "risk_drivers": explain_drivers(row),
+                "operational_flags": extract_operational_flags(row),
             }
         )
 
